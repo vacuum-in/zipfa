@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zipfa"
+version = "0.1.0"
+description = "Small, fast, openly licensed CTC forced aligner (Zipformer, one model per script)"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "sentencepiece",
+    "kaldi-native-fbank",
+    "onnxruntime",
+    "soundfile",
+    "soxr",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["zipfa"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
