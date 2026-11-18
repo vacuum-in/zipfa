@@ -55,7 +55,7 @@ def forced_align(scores: np.ndarray, tokens: List[int], blank: int = 0) -> List[
     path = np.zeros(T, dtype=np.int64)
     for t in range(T - 1, -1, -1):
         path[t] = s
-        s -= back[t, s]
+        s -= int(back[t, s])
     spans: List[Span] = []
     for i in range(L):
         frames = np.nonzero(path == 2 * i + 1)[0]
