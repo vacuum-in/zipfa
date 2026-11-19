@@ -1,7 +1,7 @@
 """ZipfaModel: a packaged model folder -> frame scores and word timings."""
 import json
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 import numpy as np
 import onnxruntime as ort
@@ -11,6 +11,7 @@ from .align import WordTiming
 from .aligner import align_text
 from .audio import SAMPLE_RATE
 from .features import compute_fbank
+from .mixed import apply_refined, refine_run, run_window, star_runs
 
 MAX_SECONDS = 120.0
 MIN_SAMPLES = 3200  # 0.2 s
@@ -45,7 +46,10 @@ class ZipfaModel:
         )
         return lp[0, : int(lp_len[0])]
 
-    def align(self, samples: np.ndarray, text: str) -> List[WordTiming]:
+    def align(self, samples: np.ndarray, text: str,
+              second_pass: Optional["ZipfaModel"] = None) -> List[WordTiming]:
+        """Word timings for text. With second_pass (a model for the other script), each
+        run of wildcard words is re-aligned word by word with that model."""
         if len(samples) > MAX_SECONDS * SAMPLE_RATE:
             raise ValueError("audio longer than 120 s; split it first")
         if len(samples) < MIN_SAMPLES:
@@ -55,6 +59,20 @@ class ZipfaModel:
             self.time_offset, self.prior_scale, self.log_priors,
         )
         total = len(samples) / SAMPLE_RATE
+        if second_pass is not None:
+            for run in star_runs(timings):
+                a, b = run_window(timings, run, total)
+                span = (timings[run[0]].start, timings[run[0]].end)
+
+                def align_fn(run_text: str, a: float = a, b: float = b) -> List[WordTiming]:
+                    window = samples[int(a * SAMPLE_RATE):int(b * SAMPLE_RATE)]
+                    return align_text(
+                        second_pass.log_probs(window), run_text, second_pass.script, second_pass.sp,
+                        second_pass.frame_shift, a + second_pass.time_offset,
+                        second_pass.prior_scale, second_pass.log_priors,
+                    )
+
+                apply_refined(timings, run, refine_run(align_fn, [timings[i].word for i in run], span))
         for w in timings:
             if w.start is not None:
                 w.start = min(max(w.start, 0.0), total)
