@@ -62,6 +62,12 @@ def main():
          "            log_probs=self.ctc_priors.adjust(ctc_output).permute(1, 0, 2),  # (T, N, C)\n", 1),
         ("            log_probs=ctc_output.permute(1, 0, 2),  # (T, 2 * N, C)\n",
          "            log_probs=self.ctc_priors.adjust(ctc_output).permute(1, 0, 2),  # (T, 2 * N, C)\n", 1),
+        # int64 targets keep F.ctc_loss off the cuDNN path. With int32 CPU targets and every
+        # target <= 256 tokens, torch 2.15 + cuDNN 9.26 returns the right loss but a wrong
+        # gradient (~30x too large, non-zero on padded frames), which diverges training on
+        # short-utterance corpora (PROGRESS.md, Task 11; tests/test_ctc_cudnn.py).
+        ("            targets=targets.cpu(),\n",
+         "            targets=targets.cpu().long(),\n", 2),
     ])
 
     # 3. train.py: new options, data paths, encoder initialisation, prior updates
