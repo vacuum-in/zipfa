@@ -11,9 +11,9 @@ Every number below comes from the JSON files in `reports/`. Per-task details are
 
 | model | parameters | full-precision MB | quantised MB | word boundary error, ms | yardstick word boundary error, ms | junction pass rate | character error rate | real-time factor (quantised) |
 |---|---|---|---|---|---|---|---|---|
-| latin | 9,715,473 | 44.61 | 17.02 | 47.60 | 54.58 | 1.000 | 0.0281 | 0.00803 |
-| cyrillic | 9,719,526 | 44.63 | 17.03 | | | 0.995 | 0.0269 | 0.00797 |
-| latin_priors | 9,715,473 | 44.61 | 17.02 | 54.25 | 54.58 | 1.000 | 1.0000 * | 0.00819 |
+| latin | 9,715,473 | 46.95 | 19.36 | 47.60 | 54.58 | 1.000 | 0.0281 | 0.00803 |
+| cyrillic | 9,719,526 | 46.97 | 19.37 | | | 0.995 | 0.0269 | 0.00797 |
+| latin_priors | 9,715,473 | 46.95 | 19.36 | 54.25 | 54.58 | 1.000 | 1.0000 * | 0.00819 |
 
 How the columns were measured:
 - **Word boundary error:** LibriSpeech test_clean, 1,000 utterances, against Montreal Forced Aligner timings. No reference word timings exist for Ukrainian, so the cyrillic cell is empty.
@@ -85,7 +85,7 @@ MMS_FA is the torchaudio forced-alignment model from Pratap et al. (2023). It ha
 | measure | zipfa | MMS_FA | |
 |---|---|---|---|
 | parameters | 9.7M | 315.5M | 32× fewer |
-| size on disk | 17.0 MB quantised / 44.6 MB full-precision | 1,262 MB | 74× smaller (quantised) |
+| size on disk | 19.4 MB quantised / 47.0 MB full-precision | 1,262 MB | 65× smaller (quantised) |
 | English word boundary error, test_clean | 47.60 ms (67.5% within 50 ms) | **43.94 ms** (70.7% within 50 ms) | MMS_FA 8% better; wav2vec2-base 54.58 ms |
 | English junction pass rate | 1.000 | 1.000 | tie |
 | Ukrainian junction pass rate / mean error | 0.995 / 4.18 ms | 0.995 / 3.23 ms | tie |
@@ -111,6 +111,13 @@ What the comparison shows:
 3. **Test counts.** The suite has 43 tests, 7 more than the plan's 36: 1 from Task 7 and 6 from Task 11.
    - **With both model folders set:** 41 pass and 2 fail. The 2 failures are the Task 12 English-text deviation.
    - **With no model folders set:** 37 pass and the rest are skipped.
+
+4. **Long audio (fixed 2026-11-20).**
+   - **The bug:** the first exports crashed inside onnxruntime (a Reshape error) on any audio longer than 40.08 s, though `align()` accepts up to 120 s.
+   - **Cause:** icefall scripts Zipformer's relative position tables during ONNX export, which freezes them at their initial 2,000 frames.
+   - **Fix:** `tools/patch_icefall.py` runs the encoder once on 121 s of input before that step, and all three models were re-exported.
+   - **Effect:** outputs on the evaluation clips are bit-identical, so every accuracy number above is unchanged. Each model file grows by 2.3 MB, and the sizes in the tables are the new ones.
+   - **Guard:** `tests/test_model_long.py` checks 119.5 s of audio in fp32 and int8.
 
 ## Where things are
 

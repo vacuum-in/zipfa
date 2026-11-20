@@ -149,6 +149,16 @@ def main():
          "        )\n"
          "    )\n\n"
          "    convert_scaled_to_non_scaled(model, inplace=True, is_onnx=True)\n\n    model = OnnxModel(\n", 1),
+        # The relative position tables (CompactRelPositionalEncoding, max_len 2000) are fixed
+        # when convert_scaled_to_non_scaled(is_onnx=True) scripts them (scripted forward skips
+        # extend_pe), which limited the exported model to ~40 s of audio. One eager pass on
+        # 121 s before the conversion extends every table to cover zipfa's 120 s limit.
+        ("    convert_scaled_to_non_scaled(model, inplace=True, is_onnx=True)\n",
+         "    with torch.no_grad():\n"
+         "        model.forward_encoder(\n"
+         "            torch.zeros(1, 12100, 80), torch.tensor([12100], dtype=torch.int64)\n"
+         "        )\n\n"
+         "    convert_scaled_to_non_scaled(model, inplace=True, is_onnx=True)\n", 1),
     ])
     print("all patches applied")
 
