@@ -6,3 +6,4 @@ data/
 models/
 reports/*.json
 .pytest_cache/
+web/bench/assets/
