@@ -15,6 +15,11 @@ def compute_fbank(samples: np.ndarray) -> np.ndarray:
     opts.mel_opts.num_bins = 80
     opts.mel_opts.high_freq = -400
     fbank = knf.OnlineFbank(opts)
-    fbank.accept_waveform(SAMPLE_RATE, samples.tolist())
+    # a float32 array goes in directly; .tolist() would build a Python list of every sample
+    # (about 60 MB at 120 s)
+    fbank.accept_waveform(SAMPLE_RATE, np.ascontiguousarray(samples, dtype=np.float32))
     fbank.input_finished()
-    return np.stack([fbank.get_frame(i) for i in range(fbank.num_frames_ready)]).astype(np.float32)
+    out = np.empty((fbank.num_frames_ready, 80), dtype=np.float32)
+    for i in range(fbank.num_frames_ready):
+        out[i] = fbank.get_frame(i)
+    return out

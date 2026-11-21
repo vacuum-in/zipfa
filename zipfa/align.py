@@ -40,17 +40,18 @@ def forced_align(scores: np.ndarray, tokens: List[int], blank: int = 0) -> List[
     # a skip over the blank is allowed into a token that differs from the previous token
     can_skip = np.zeros(S, dtype=bool)
     can_skip[3::2] = ext[3::2] != ext[1:-2:2]
-    em = scores[:, ext]  # (T, S)
+    # per-frame emission scores are gathered inside the loop: a (T, S) table would be the
+    # aligner's largest allocation (about 100 MB at 120 s)
     back = np.zeros((T, S), dtype=np.int8)
     prev = np.full(S, NEG)
-    prev[0], prev[1] = em[0, 0], em[0, 1]
+    prev[0], prev[1] = scores[0, ext[0]], scores[0, ext[1]]
     for t in range(1, T):
         cand = np.full((3, S), NEG)
         cand[0] = prev
         cand[1, 1:] = prev[:-1]
         cand[2, 2:] = np.where(can_skip[2:], prev[:-2], NEG)
         back[t] = cand.argmax(axis=0)
-        prev = cand.max(axis=0) + em[t]
+        prev = cand.max(axis=0) + scores[t, ext]
     s = S - 1 if prev[S - 1] >= prev[S - 2] else S - 2
     path = np.zeros(T, dtype=np.int64)
     for t in range(T - 1, -1, -1):
@@ -59,7 +60,7 @@ def forced_align(scores: np.ndarray, tokens: List[int], blank: int = 0) -> List[
     spans: List[Span] = []
     for i in range(L):
         frames = np.nonzero(path == 2 * i + 1)[0]
-        spans.append(Span(tokens[i], int(frames[0]), int(frames[-1]) + 1, float(em[frames, 2 * i + 1].mean())))
+        spans.append(Span(tokens[i], int(frames[0]), int(frames[-1]) + 1, float(scores[frames, ext[2 * i + 1]].mean())))
     return spans
 
 

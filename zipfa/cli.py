@@ -4,7 +4,7 @@ import json
 import sys
 
 from .audio import load_audio
-from .model import ZipfaModel
+from .model import WINDOW_SECONDS, ZipfaModel
 
 
 def main(argv=None) -> int:
@@ -15,10 +15,15 @@ def main(argv=None) -> int:
     ap.add_argument("--int8", action="store_true", help="use the quantised model")
     ap.add_argument("--second-model-dir", default=None,
                     help="model for the other script; re-aligns each run of wildcard words with it")
+    ap.add_argument("--window-seconds", type=float, default=WINDOW_SECONDS,
+                    help=f"encoder window for long audio (default {WINDOW_SECONDS:g}); 0 = whole audio at once")
+    ap.add_argument("--no-memory-arena", action="store_true",
+                    help="turn off onnxruntime's memory arena: lower peak memory, somewhat slower")
     args = ap.parse_args(argv)
+    opts = dict(int8=args.int8, window_seconds=args.window_seconds or None, memory_arena=not args.no_memory_arena)
     try:
-        model = ZipfaModel(args.model_dir, int8=args.int8)
-        second = ZipfaModel(args.second_model_dir, int8=args.int8) if args.second_model_dir else None
+        model = ZipfaModel(args.model_dir, **opts)
+        second = ZipfaModel(args.second_model_dir, **opts) if args.second_model_dir else None
         words = model.align(load_audio(args.audio), args.text, second_pass=second)
     except ValueError as e:
         print(json.dumps({"error": str(e)}, ensure_ascii=False), file=sys.stderr)

@@ -35,7 +35,7 @@
 </head>
 <body>
 <h1>zipfa WASM memory</h1>
-<p>Query: <code>?model=latin&amp;precision=int8&amp;threads=8&amp;seconds=4.6&amp;arena=1</code>.
+<p>Query: <code>?model=latin&amp;precision=int8&amp;threads=8&amp;seconds=4.6&amp;arena=1&amp;window=30&amp;context=4</code> (window=0: whole clip at once).
 Reports the WebAssembly heap size (it only grows, so the final size is the peak) after loading and after running.</p>
 <div id="log"></div>
 <script src="assets/ort/ort.all.min.js"></script>

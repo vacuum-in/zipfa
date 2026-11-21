@@ -56,6 +56,7 @@ def main():
     ap.add_argument("--threads", default="1,8")
     ap.add_argument("--seconds", default="4.6,30,72,120")
     ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--extra", default="", help='appended to every page query, e.g. "window=30&context=4"')
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     args.threads = [int(x) for x in args.threads.split(",")]
@@ -70,7 +71,7 @@ def main():
                 browser = p.chromium.launch(headless=True, args=FLAGS)
                 page = browser.new_page()
                 page.on("console", lambda m: print("  [page]", m.text, flush=True) if "FATAL" in m.text else None)
-                qs = "&".join(f"{k}={v}" for k, v in cfg.items())
+                qs = "&".join(f"{k}={v}" for k, v in cfg.items()) + (f"&{args.extra}" if args.extra else "")
                 page.goto(f"http://127.0.0.1:{args.port}/mem.html?{qs}")
                 page.wait_for_function("typeof ort !== 'undefined'")
                 time.sleep(1.0)

@@ -151,5 +151,6 @@ What the comparison shows:
   - The `models/` folder is git-ignored.
 - **Reports:**
   - `reports/*.json` (git-ignored) and this file.
+- **Memory:** long audio is encoded in 30 s windows (`reports/memory_opt.md`): about 600 MB peak at 120 s instead of 4.3 GB, with the same accuracy.
 - **Usage:**
-  - `python -m zipfa.cli --model-dir models/cyrillic --audio a.wav --text "..." [--int8] [--second-model-dir models/latin_fixed]`
+  - `python -m zipfa.cli --model-dir models/cyrillic --audio a.wav --text "..." [--int8] [--second-model-dir models/latin_fixed] [--window-seconds 30] [--no-memory-arena]`

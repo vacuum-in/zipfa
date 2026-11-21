@@ -42,6 +42,10 @@ With 1 thread the run step adds about 70 MB less, because no worker threads star
 5. **Native is the opposite.** With onnxruntime's default arena, which `zipfa/model.py` uses, the Python process peaks at 8.0 GB on 120 s and keeps it. With the arena off, the peak is 3.6 GB, and memory falls back to 180–250 MB after the run.
 6. **Threads cost little memory:** 8 threads add about 30–70 MB to the tab against 1 thread.
 
+## Update: windowed encoding (2026-11-21)
+
+`zipfa.model.ZipfaModel` and `web/bench/mem.js` now run the encoder over 30 s windows with 4 s of context. The WASM heap stays at about 275 MB for any length (120 s: 2,926 → 275 MB; tab 3,208 → 675 MB), 120 s runs in 1.15 s instead of 2.1 s, and accuracy is unchanged. See `reports/memory_opt.md`. The recommendations below are for whole-clip encoding.
+
 ## Recommendations
 
 - **Browser:** keep each alignment call to about 30 s or less (under 300 MB heap). For longer audio, split it at sentence or silence boundaries and align the pieces; up to 30 s, memory is mostly the fixed cost, so many short calls cost far less than one long one.
