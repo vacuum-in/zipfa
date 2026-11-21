@@ -1,10 +1,11 @@
 # zipfa: final report
 
-Two Zipformer CTC forced-alignment models of about 9.7M parameters each, exported to ONNX and run by the numpy aligner in `zipfa/`.
+Zipformer CTC forced-alignment models of about 9.7M parameters each, exported to ONNX and run by the numpy aligner in `zipfa/`.
 - **latin:** English, trained on LibriSpeech 960 h.
 - **cyrillic:** Ukrainian, trained on `speech-uk/cv22` (97.5 h), starting from the Latin encoder.
 - **latin_priors:** the Task 13 experiment, the Latin model trained with label priors at scale 0.3.
 - **latin_fixed:** the Latin model retrained on 2026-11-20/21 with the CTC gradient fix (Caveat 1). Same data, settings and size as `latin`. **This is the English model to use.**
+- **french:** French, trained on Multilingual LibriSpeech French (1,077 h), starting from `latin_fixed`, with the same Latin alphabet (accents folded). See "The French model".
 
 Every number below comes from the JSON files in `reports/`. Per-task details are in `PROGRESS.md`.
 
@@ -16,9 +17,10 @@ Every number below comes from the JSON files in `reports/`. Per-task details are
 | cyrillic | 9,719,526 | 46.97 | 19.37 | | | 0.995 | 0.0269 | 0.00797 |
 | latin_priors | 9,715,473 | 46.95 | 19.36 | 54.25 | 54.58 | 1.000 | 1.0000 * | 0.00819 |
 | **latin_fixed** | 9,715,473 | 46.95 | 19.36 | **46.47** | 54.58 | 1.000 | 0.0284 | 0.00823 |
+| french | 9,715,473 | 46.95 | 19.36 | | | 0.975 | 0.0533 | same graph as latin_fixed |
 
 How the columns were measured:
-- **Word boundary error:** LibriSpeech test_clean, 1,000 utterances, against Montreal Forced Aligner timings. No reference word timings exist for Ukrainian, so the cyrillic cell is empty.
+- **Word boundary error:** LibriSpeech test_clean, 1,000 utterances, against Montreal Forced Aligner timings. No reference word timings exist for Ukrainian or for MLS French, so those cells are empty.
 - **Yardstick:** `facebook/wav2vec2-base-960h`, run through the same aligner on the same utterances.
 - **Junction pass rate:** 200 pairs of clips joined by 0.3 s of silence, with a 0.10 s tolerance.
 - **Character error rate:** greedy decoding.
@@ -38,6 +40,8 @@ The quantised models lose almost no accuracy.
 | cyrillic, CER | 0.0269 | 0.0267 |
 | latin_priors, word boundary error | 54.25 ms | 56.85 ms |
 | latin_fixed, word boundary error | 46.47 ms | 46.50 ms |
+| french, junction pass rate | 0.975 | 0.970 |
+| french, CER | 0.0533 | 0.0534 |
 
 ## The retrained Latin model (`latin_fixed`)
 
@@ -57,6 +61,28 @@ The quantised models lose almost no accuracy.
 - **One interruption:** the GPU hit a hardware/driver fault (kernel Xid 69 and 32, `CUDA error: unspecified launch failure`) at 23:52 during epoch 25. The run was resumed once from `epoch-24.pt` with no other change (`data/run_latin_fixed_resume.sh`), losing about 8 minutes of training.
 - **Size of the gain:** small but consistent on every timing measure; recognition (CER) is unchanged. The gradient bug mostly hurt short-target batches, which are a minority of LibriSpeech, so a large change was not expected.
 - **Long audio:** exported with the long-audio fix; `tests/test_model_long.py` passes on it.
+
+## The French model (`french`)
+
+- **Data:** Multilingual LibriSpeech French (`facebook/multilingual_librispeech`, config `french`, CC BY 4.0): train 258,213 clips (1,076.7 h), its dev split (2,416 clips, 10.1 h) for validation, its test split (2,426 clips) for evaluation. Text uses the 31-token Latin alphabet: `zipfa.text` folds accents (é → e) and drops hyphens. No new tokens, so the English output layer carried over.
+- **Training:** 20 epochs, base learning rate 0.02, initialised from `latin_fixed` epoch 30 (encoder, embedding and output layer: 557 tensors; `data/run_fr_train.sh`). No nan losses and no interruptions; about 39 minutes per epoch on 1,077 h. Validation loss: 0.154 after epoch 1, 0.071 after 10, **0.064** after 20.
+- **Export:** epoch 20 averaged over 7, with the long-audio fix. Time offset 0.03 s, copied from `latin_fixed`: MLS has no reference word timings, so it could not be calibrated (the same as for Cyrillic).
+
+Junction test (200 pairs from the MLS French test split, 0.3 s silence, 0.10 s tolerance) and greedy CER on the same 400 clips:
+
+| | junction pass rate | mean junction error | greedy CER |
+|---|---|---|---|
+| **french** | **0.975** | **13.6 ms** | **0.053** |
+| french, quantised | 0.970 | 14.4 ms | 0.053 |
+| latin_fixed (English model) on the same audio | 0.975 | 76.2 ms | 0.512 |
+| MMS_FA (evaluation only) | 0.980 | 51.0 ms | |
+
+- **Targets:** both meet the Task 9/12 targets (junction ≥ 0.95; CER ≤ 0.08 for Latin script).
+- **Against the English model:** recognition goes from unusable on French (CER 0.51) to 0.053, and junction error drops 5.6×. The English model still passes most junctions, because a 0.3 s silence is easy to place even with poor recognition.
+- **Against MMS_FA:** similar pass rate, 3.7× lower mean junction error.
+- **The 5 failed pairs are mostly data errors**, not alignment errors. In 4 of them one clip's transcript does not match its audio (greedy CER 0.39–0.84 on that clip, against 0.05 overall). For example, the transcript ends with LibriVox's "cet enregistrement fait partie du domaine public" but the audio does not contain it, so the aligner has to place words that are not there. Every aligner meets the same clips: MMS_FA fails 4 pairs, the English model 5.
+- **Tests:** `tests/test_model_long.py` and `tests/test_model_windows.py` pass on `models/french` (7 passed).
+- **Not measured:** word boundary error (no reference timings for French) and speed, which is the same as `latin_fixed` because the graph is identical.
 
 ## Missed targets (Tasks 9 and 12)
 
