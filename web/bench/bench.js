@@ -130,10 +130,14 @@ async function main() {
             aTimes.push(performance.now() - t0);
           }
           const eq = spans.filter((s, i) => s[0] === refSpans[i][0] && s[1] === refSpans[i][1]).length;
+          // Boundary shift against the native spans, in frames (start and end of every token).
+          const shifts = spans.flatMap((s, i) => [Math.abs(s[0] - refSpans[i][0]), Math.abs(s[1] - refSpans[i][1])]);
+          const shiftMean = shifts.reduce((a, b) => a + b, 0) / shifts.length, shiftMax = Math.max(...shifts);
           Object.assign(r, {
             session_ms: sessionMs, model_ms: median(times), model_ms_min: Math.min(...times),
             x_realtime: c.audio_seconds / (median(times) / 1000), native_ms: c.native_ms[`${precision}_${THREADS}t`] ?? null,
             max_abs_diff: md, align_ms: median(aTimes), spans_equal: eq, n_spans: refSpans.length,
+            shift_mean_frames: shiftMean, shift_max_frames: shiftMax,
           });
         } catch (e) {
           r.error = String(e.message || e).slice(0, 200);
