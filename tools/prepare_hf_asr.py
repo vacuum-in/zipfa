@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Hugging Face ASR dataset -> 16 kHz FLAC files, fbank features and lhotse cut files.
 
-Usage: python tools/prepare_hf_asr.py --dataset NAME --split train --script cyrillic --language uk \
-           --out-dir ABSOLUTE_DIR [--dev-every 50] [--num-jobs 8] [--limit N]
+Usage: python tools/prepare_hf_asr.py --dataset NAME [--config NAME] --split train --script cyrillic \
+           --language uk --out-dir ABSOLUTE_DIR [--dev-every 50] [--num-jobs 8] [--limit N] \
+           [--num-shards N --shard-index K]
+--dev-every 0 puts every row in the train part (use it when the dataset has its own dev split).
+--num-shards/--shard-index process one of N interleaved file shards, so several processes can run
+in parallel; each shard needs its own --out-dir, and its recording ids carry the shard index.
 """
 import argparse
 import io
@@ -26,6 +30,7 @@ def main():
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True)
+    ap.add_argument("--config", default=None)
     ap.add_argument("--split", default="train")
     ap.add_argument("--script", required=True, choices=["latin", "cyrillic"])
     ap.add_argument("--language", required=True)
@@ -33,12 +38,18 @@ def main():
     ap.add_argument("--dev-every", type=int, default=50)
     ap.add_argument("--num-jobs", type=int, default=8)
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--num-shards", type=int, default=1)
+    ap.add_argument("--shard-index", type=int, default=0)
     args = ap.parse_args()
     assert args.out_dir.is_absolute(), "--out-dir must be absolute"
     out = args.out_dir
     (out / "audio").mkdir(parents=True, exist_ok=True)
 
-    ds = load_dataset(args.dataset, split=args.split, streaming=True).cast_column("audio", Audio(decode=False))
+    ds = load_dataset(args.dataset, args.config, split=args.split, streaming=True)
+    if args.num_shards > 1:
+        ds = ds.shard(num_shards=args.num_shards, index=args.shard_index)
+    ds = ds.cast_column("audio", Audio(decode=False))
+    id_prefix = args.language if args.num_shards == 1 else f"{args.language}{args.shard_index:02d}_"
     text_col = next(c for c in TEXT_COLUMNS if c in ds.features)
 
     parts = {"train": ([], []), "dev": ([], [])}
@@ -61,10 +72,10 @@ def main():
             continue
         path = out / "audio" / f"{i:07d}.flac"
         sf.write(path, samples, 16000, subtype="PCM_16")
-        rec = Recording.from_file(path, recording_id=f"{args.language}{i:07d}")
+        rec = Recording.from_file(path, recording_id=f"{id_prefix}{i:07d}")
         sup = SupervisionSegment(id=rec.id, recording_id=rec.id, start=0.0, duration=rec.duration,
                                  channel=0, text=norm, language=args.language)
-        part = "dev" if i % args.dev_every == 0 else "train"
+        part = "dev" if args.dev_every and i % args.dev_every == 0 else "train"
         parts[part][0].append(rec)
         parts[part][1].append(sup)
         if part == "dev":
@@ -75,6 +86,9 @@ def main():
 
     hours = {}
     for part, (recs, sups) in parts.items():
+        if not recs:
+            hours[part] = 0.0
+            continue
         cuts = CutSet.from_manifests(recordings=RecordingSet.from_recordings(recs),
                                      supervisions=SupervisionSet.from_segments(sups))
         cuts = cuts.compute_and_store_features(
