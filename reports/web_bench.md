@@ -61,3 +61,5 @@ Compared with native onnxruntime at the same precision. Boundary shift is over t
    - **int8:** unusable, at 620–690 ms on short clips and 1.7–2.2 s on 72 s. The integer-quantised matrix multiplies fall back to the CPU, with data copied back and forth.
 
 **Recommended browser setup:** `model.int8.onnx` on the WASM backend, `numThreads = min(8, navigator.hardwareConcurrency)`, served with COOP/COEP, and one session created once and reused.
+
+**Memory:** see `reports/web_mem.md`. A short clip needs about 450–600 MB for the whole tab; memory grows with the square of the length, to about 3.2 GB at 120 s, so keep each call to about 30 s or less.

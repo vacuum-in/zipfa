@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zipfa WASM memory</title>
+<style>
+  :root { --bg: #fafaf9; --fg: #1c1917; --muted: #78716c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; } }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p { color: var(--muted); margin: 0 0 12px; }
+  #log { white-space: pre-wrap; font: 12px ui-monospace, monospace; }
+</style>
+<!-- Must run before onnxruntime-web loads: record every WebAssembly memory it creates or exports. -->
+<script>
+  "use strict";
+  window.__wasmMems = [];
+  (() => {
+    const Orig = WebAssembly.Memory, mems = window.__wasmMems;
+    function Memory(desc) { const m = new Orig(desc); mems.push(m); return m; }
+    Memory.prototype = Orig.prototype;
+    Object.setPrototypeOf(Memory, Orig);
+    WebAssembly.Memory = Memory;
+    for (const fn of ["instantiate", "instantiateStreaming"]) {
+      const o = WebAssembly[fn];
+      WebAssembly[fn] = async function (...args) {
+        const r = await o.apply(this, args), inst = r.instance || r;
+        for (const v of Object.values(inst.exports || {})) if (v instanceof Orig && !mems.includes(v)) mems.push(v);
+        return r;
+      };
+    }
+  })();
+</script>
+</head>
+<body>
+<h1>zipfa WASM memory</h1>
+<p>Query: <code>?model=latin&amp;precision=int8&amp;threads=8&amp;seconds=4.6&amp;arena=1</code>.
+Reports the WebAssembly heap size (it only grows, so the final size is the peak) after loading and after running.</p>
+<div id="log"></div>
+<script src="assets/ort/ort.all.min.js"></script>
+<script src="mem.js"></script>
+</body>
+</html>
